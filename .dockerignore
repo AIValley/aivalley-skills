@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.pnpm-store
+.pnpm-cache
+.npm-cache
+.pnpm-home
+.localappdata
+.env
+.env.local
+*.log
+coverage
+test-results
+playwright-report

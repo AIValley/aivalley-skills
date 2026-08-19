@@ -1,0 +1,241 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum SkillSource {
+  GITHUB
+  MANUAL
+}
+
+enum SkillStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum TagKind {
+  CATEGORY
+  TAG
+}
+
+enum SyncStatus {
+  QUEUED
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+enum ModerationAction {
+  APPROVE
+  REJECT
+  ARCHIVE
+  UNPUBLISH
+}
+
+model User {
+  id        String    @id @default(cuid())
+  email     String?   @unique
+  name      String?
+  image     String?
+  handle    String?   @unique
+  bio       String?
+  role      Role      @default(USER)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  skills        Skill[]
+  reviews       Review[]
+  favorites     Favorite[]
+  installEvents InstallEvent[]
+  moderation    ModerationLog[]
+
+  @@index([role])
+}
+
+model Skill {
+  id              String       @id @default(cuid())
+  userId          String?
+  ownerHandle     String
+  name            String
+  slug            String       @unique
+  description     String       @db.Text
+  license         String?
+  homepage        String?
+  source          SkillSource
+  sourceUrl       String?
+  sourcePath      String?
+  metadata        Json?
+  allowedTools    String[]
+  status          SkillStatus  @default(DRAFT)
+  latestVersionId String?
+  installCount    Int          @default(0)
+  favoriteCount   Int          @default(0)
+  featured        Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  publishedAt     DateTime?
+
+  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  versions       SkillVersion[]
+  tags           Tag[]
+  compatibility  Compatibility[]
+  reviews        Review[]
+  favorites      Favorite[]
+  installEvents  InstallEvent[]
+  syncJobs       SyncJob[]
+  moderation     ModerationLog[]
+
+  @@index([ownerHandle])
+  @@index([status])
+  @@index([installCount])
+  @@index([favoriteCount])
+  @@index([createdAt])
+}
+
+model SkillVersion {
+  id        String   @id @default(cuid())
+  skillId   String
+  version   String
+  changelog String?
+  body      String?  @db.Text
+  sourceRef String?
+  fileCount Int      @default(0)
+  sizeBytes Int      @default(0)
+  createdAt DateTime @default(now())
+
+  skill Skill       @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  files SkillFile[]
+
+  @@unique([skillId, version])
+  @@index([skillId])
+}
+
+model SkillFile {
+  id          String  @id @default(cuid())
+  versionId   String
+  path        String
+  contentType String?
+  sizeBytes   Int     @default(0)
+  storageKey  String
+  sha256      String?
+
+  version SkillVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, path])
+  @@index([versionId])
+}
+
+model Tag {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  kind        TagKind  @default(TAG)
+  description String?
+  icon        String?
+
+  skills Skill[]
+
+  @@index([kind])
+}
+
+model Compatibility {
+  id         String  @id @default(cuid())
+  skillId    String
+  agent      String
+  minVersion String?
+  maxVersion String?
+
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([skillId, agent])
+  @@index([skillId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  skillId   String
+  userId    String
+  rating    Int
+  title     String?
+  body      String?  @db.Text
+  createdAt DateTime @default(now())
+
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([skillId, userId])
+  @@index([skillId])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  skillId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([skillId, userId])
+  @@index([userId])
+}
+
+model InstallEvent {
+  id        String   @id @default(cuid())
+  skillId   String
+  versionId String?
+  userId    String?
+  agent     String?
+  ipHash    String
+  createdAt DateTime @default(now())
+
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([skillId, createdAt])
+  @@index([ipHash, skillId, createdAt])
+}
+
+model SyncJob {
+  id         String     @id @default(cuid())
+  skillId    String
+  repoUrl    String
+  ref        String?
+  status     SyncStatus @default(QUEUED)
+  error      String?    @db.Text
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@index([skillId])
+  @@index([status])
+}
+
+model ModerationLog {
+  id        String           @id @default(cuid())
+  skillId   String
+  actorId   String
+  action    ModerationAction
+  reason    String?          @db.Text
+  createdAt DateTime         @default(now())
+
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  actor User  @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([skillId])
+}
